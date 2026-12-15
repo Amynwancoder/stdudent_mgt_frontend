@@ -1,6 +1,6 @@
 
 // const BASE_URL = "http://localhost:5000/api/auth";
-const BASE_URL = "https://student-mgt-portal-api.vercel.app/api/auth";
+const BASE_URL = "https://stdudent-mgt-portal-api.vercel.app/api/auth";
 
 const ApiUrl = {
   BASE_URL,
