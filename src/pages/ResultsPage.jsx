@@ -1,8 +1,18 @@
+
 import { useCallback, useEffect, useState } from 'react';
-import { Award, Pencil, Plus, Search, Trash2, TrendingUp } from 'lucide-react';
-import { apiRequest, buildQueryString } from '../api/client.js';
+import {
+  Award,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  TrendingUp,
+} from 'lucide-react';
+
+import ApiUrl from '../constants/ApiUrl';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+
 import Badge from '../components/UI/Badge.jsx';
 import ConfirmDialog from '../components/UI/ConfirmDialog.jsx';
 import EmptyState from '../components/UI/EmptyState.jsx';
@@ -26,13 +36,27 @@ const EMPTY_FORM = {
 
 export default function ResultsPage() {
   const { isAdmin, isTeacher, isStudent } = useAuth();
+
   const canEdit = isAdmin || isTeacher;
   const toast = useToast();
 
   const [results, setResults] = useState([]);
   const [summary, setSummary] = useState({});
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
-  const [filters, setFilters] = useState({ search: '', classId: '', subjectId: '', term: '', grade: '', page: 1 });
+
+  const [pagination, setPagination] = useState({
+    page: 1,
+    totalPages: 1,
+    total: 0,
+  });
+
+  const [filters, setFilters] = useState({
+    search: '',
+    classId: '',
+    subjectId: '',
+    term: '',
+    grade: '',
+    page: 1,
+  });
 
   const [classes, setClasses] = useState([]);
   const [subjects, setSubjects] = useState([]);
@@ -43,6 +67,7 @@ export default function ResultsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+
   const [form, setForm] = useState(EMPTY_FORM);
   const [formErrors, setFormErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -50,34 +75,114 @@ export default function ResultsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // COMMON API RESPONSE HANDLER
+  const handleResponse = async (response) => {
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'Something went wrong.');
+    }
+
+    return data;
+  };
+
+  // BUILD QUERY STRING
+  const buildQuery = (values) => {
+    const params = new URLSearchParams();
+
+    Object.entries(values).forEach(([key, value]) => {
+      if (
+        value !== '' &&
+        value !== null &&
+        value !== undefined
+      ) {
+        params.append(key, value);
+      }
+    });
+
+    return params.toString();
+  };
+
+  // FETCH RESULTS
   const fetchResults = useCallback(async () => {
     setLoading(true);
     setError('');
+
     try {
-      const res = await apiRequest(`/results${buildQueryString({ ...filters, limit: 15 })}`);
+      const query = buildQuery({
+        ...filters,
+        limit: 15,
+      });
+
+      const response = await fetch(
+        `${ApiUrl.RESULTS}?${query}`
+      );
+
+      const res = await handleResponse(response);
+
       setResults(res.data || []);
       setSummary(res.summary || {});
-      setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
+
+      setPagination(
+        res.pagination || {
+          page: 1,
+          totalPages: 1,
+          total: 0,
+        }
+      );
     } catch (err) {
-      setError(err.message || 'Failed to load examination results.');
+      setError(
+        err.message || 'Failed to load examination results.'
+      );
     } finally {
       setLoading(false);
     }
   }, [filters]);
 
   useEffect(() => {
-    const t = setTimeout(fetchResults, 180);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => {
+      fetchResults();
+    }, 250);
+
+    return () => clearTimeout(timer);
   }, [fetchResults]);
 
+  // FETCH CLASSES, SUBJECTS AND STUDENTS
   useEffect(() => {
-    apiRequest('/classes').then((r) => setClasses(r.data || [])).catch(() => {});
-    apiRequest('/subjects').then((r) => setSubjects(r.data || [])).catch(() => {});
-    if (canEdit) {
-      apiRequest('/students?limit=100').then((r) => setStudents(r.data || [])).catch(() => {});
-    }
+    const fetchOptions = async () => {
+      try {
+        const [classResponse, subjectResponse] =
+          await Promise.all([
+            fetch(ApiUrl.CLASSES),
+            fetch(ApiUrl.SUBJECTS),
+          ]);
+
+        const classData = await handleResponse(classResponse);
+        const subjectData = await handleResponse(subjectResponse);
+
+        setClasses(classData.data || []);
+        setSubjects(subjectData.data || []);
+
+        if (canEdit) {
+          const studentResponse = await fetch(
+            `${ApiUrl.STUDENTS}?limit=100`
+          );
+
+          const studentData = await handleResponse(studentResponse);
+
+          setStudents(studentData.data || []);
+        }
+      } catch (err) {
+        toast.error(
+          err.message || 'Unable to load form information.'
+        );
+      }
+    };
+
+    fetchOptions();
   }, [canEdit]);
 
+  // OPEN CREATE MODAL
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
@@ -85,68 +190,138 @@ export default function ResultsPage() {
     setModalOpen(true);
   };
 
-  const openEdit = (r) => {
-    setEditing(r);
+  // OPEN EDIT MODAL
+  const openEdit = (result) => {
+    setEditing(result);
+
     setForm({
-      studentId: r.student_id,
-      classId: r.class_id,
-      subjectId: r.subject_id,
-      term: r.term,
-      assessmentType: r.assessment_type,
-      score: r.score,
-      maxScore: r.max_score,
-      remarks: r.remarks || '',
-      examDate: r.exam_date ? String(r.exam_date).slice(0, 10) : '',
+      studentId: String(result.student_id),
+      classId: String(result.class_id),
+      subjectId: String(result.subject_id),
+      term: result.term,
+      assessmentType: result.assessment_type,
+      score: result.score,
+      maxScore: result.max_score,
+      remarks: result.remarks || '',
+      examDate: result.exam_date
+        ? String(result.exam_date).slice(0, 10)
+        : '',
     });
+
     setFormErrors({});
     setModalOpen(true);
   };
 
+  // VALIDATE FORM
   const validate = () => {
-    const errs = {};
-    if (!editing && !form.studentId) errs.studentId = 'Select a student.';
-    if (!editing && !form.classId) errs.classId = 'Select a class.';
-    if (!editing && !form.subjectId) errs.subjectId = 'Select a subject.';
-    const s = Number(form.score);
-    const m = Number(form.maxScore);
-    if (form.score === '' || Number.isNaN(s) || s < 0) errs.score = 'Enter a valid non-negative score.';
-    if (Number.isNaN(m) || m <= 0) errs.maxScore = 'Max score must be greater than 0.';
-    if (!errs.score && !errs.maxScore && s > m) errs.score = `Score cannot exceed ${m}.`;
-    setFormErrors(errs);
-    return Object.keys(errs).length === 0;
+    const errors = {};
+
+    if (!editing && !form.studentId) {
+      errors.studentId = 'Select a student.';
+    }
+
+    if (!editing && !form.classId) {
+      errors.classId = 'Select a class.';
+    }
+
+    if (!editing && !form.subjectId) {
+      errors.subjectId = 'Select a subject.';
+    }
+
+    const score = Number(form.score);
+    const maxScore = Number(form.maxScore);
+
+    if (
+      form.score === '' ||
+      !Number.isFinite(score) ||
+      score < 0
+    ) {
+      errors.score = 'Enter a valid non-negative score.';
+    }
+
+    if (
+      form.maxScore === '' ||
+      !Number.isFinite(maxScore) ||
+      maxScore <= 0
+    ) {
+      errors.maxScore = 'Maximum score must be greater than 0.';
+    }
+
+    if (
+      !errors.score &&
+      !errors.maxScore &&
+      score > maxScore
+    ) {
+      errors.score = `Score cannot exceed ${maxScore}.`;
+    }
+
+    setFormErrors(errors);
+
+    return Object.keys(errors).length === 0;
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
+  // SAVE RESULT
+  const handleSave = async (event) => {
+    event.preventDefault();
+
     if (!validate()) return;
 
     setSaving(true);
+
     try {
-      if (editing) {
-        await apiRequest(`/results/${editing.id}`, { method: 'PUT', body: JSON.stringify(form) });
-        toast.success('Examination result updated.');
-      } else {
-        await apiRequest('/results', { method: 'POST', body: JSON.stringify(form) });
-        toast.success('Examination score recorded.');
-      }
+      const url = editing
+        ? `${ApiUrl.RESULTS}/${editing.id}`
+        : ApiUrl.RESULTS;
+
+      const response = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(form),
+      });
+
+      const res = await handleResponse(response);
+
+      toast.success(
+        editing
+          ? 'Examination result updated successfully.'
+          : 'Examination score recorded successfully.'
+      );
+
       setModalOpen(false);
-      fetchResults();
+      setEditing(null);
+      setForm(EMPTY_FORM);
+
+      await fetchResults();
     } catch (err) {
       toast.error(err.message || 'Failed to save result.');
-      if (err.errors) setFormErrors(err.errors);
     } finally {
       setSaving(false);
     }
   };
 
+  // DELETE RESULT
   const handleDelete = async () => {
     if (!deleteTarget) return;
+
     setDeleting(true);
+
     try {
-      await apiRequest(`/results/${deleteTarget.id}`, { method: 'DELETE' });
-      toast.success('Result deleted.');
+      const response = await fetch(
+        `${ApiUrl.RESULTS}/${deleteTarget.id}`,
+        {
+          method: 'DELETE',
+        }
+      );
+
+      await handleResponse(response);
+
+      toast.success('Examination result deleted successfully.');
+
       setDeleteTarget(null);
-      fetchResults();
+
+      await fetchResults();
     } catch (err) {
       toast.error(err.message || 'Failed to delete result.');
     } finally {
@@ -154,100 +329,198 @@ export default function ResultsPage() {
     }
   };
 
+  // SELECT STUDENT
   const handleStudentSelect = (studentId) => {
-    const selected = students.find((s) => String(s.id) === String(studentId));
-    setForm((prev) => ({
-      ...prev,
+    const selected = students.find(
+      (student) => String(student.id) === String(studentId)
+    );
+
+    setForm((previous) => ({
+      ...previous,
       studentId,
-      classId: selected?.current_class_id ? String(selected.current_class_id) : prev.classId,
+      classId: selected?.class_id
+        ? String(selected.class_id)
+        : '',
+      subjectId: '',
     }));
   };
 
+  // FILTER SUBJECTS BY SELECTED CLASS
+  const assignedSubjects = subjects.filter((subject) => {
+    if (!form.classId) return false;
+
+    return (
+      Number(subject.class_id) === Number(form.classId)
+    );
+  });
+
+  // PERCENTAGE FORMAT
+  const formatPercentage = (value) => {
+    if (value === null || value === undefined) return '—';
+
+    return `${Number(value).toFixed(2)}%`;
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 20,
+      }}
+    >
+      {/* PAGE HEADER */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">{isStudent ? 'My Examination Transcript' : 'Examination Results'}</h1>
+          <h1 className="page-title">
+            {isStudent
+              ? 'My Examination Transcript'
+              : 'Examination Results'}
+          </h1>
+
           <p className="page-subtitle">
             {isStudent
-              ? 'View your published scores, letter grades, and instructor remarks.'
-              : 'Record, filter, and review student examination scores with automatic grade calculation.'}
+              ? 'View your examination scores, grades and instructor remarks.'
+              : 'Record, filter and review student examination scores with automatic grade calculation.'}
           </p>
         </div>
+
         {canEdit && (
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={17} /> Record Score
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openCreate}
+          >
+            <Plus size={17} />
+            Record Score
           </button>
         )}
       </div>
 
+      {/* STATISTICS */}
       <div className="stats-grid">
-        <StatCard label="Matching Records" value={summary.total ?? 0} icon={Award} tone="primary" />
+        <StatCard
+          label="Matching Records"
+          value={summary.total ?? 0}
+          icon={Award}
+          tone="primary"
+        />
+
         <StatCard
           label="Average Percentage"
-          value={summary.averagePercentage ? `${summary.averagePercentage}%` : '—'}
+          value={formatPercentage(summary.averagePercentage)}
           icon={TrendingUp}
           tone="success"
         />
+
         <StatCard
           label="Highest Score"
-          value={summary.highestPercentage ? `${summary.highestPercentage}%` : '—'}
+          value={formatPercentage(summary.highestPercentage)}
           icon={Award}
           tone="info"
         />
+
         <StatCard
           label="Lowest Score"
-          value={summary.lowestPercentage ? `${summary.lowestPercentage}%` : '—'}
+          value={formatPercentage(summary.lowestPercentage)}
           icon={Award}
           tone="warning"
         />
       </div>
 
+      {/* FILTERS */}
       <div className="card card-padded">
         <div className="toolbar">
           <div className="toolbar-group">
             <div className="search-box">
               <Search size={16} />
+
               <input
                 type="text"
                 className="form-input"
-                placeholder={isStudent ? 'Search subject name or code...' : 'Search student or subject...'}
+                placeholder={
+                  isStudent
+                    ? 'Search subject name or code...'
+                    : 'Search student or subject...'
+                }
                 value={filters.search}
-                onChange={(e) => setFilters({ ...filters, search: e.target.value, page: 1 })}
+                onChange={(event) =>
+                  setFilters({
+                    ...filters,
+                    search: event.target.value,
+                    page: 1,
+                  })
+                }
               />
             </div>
 
             {!isStudent && (
               <select
                 className="form-select"
-                style={{ width: 'auto', minWidth: 165 }}
+                style={{
+                  width: 'auto',
+                  minWidth: 165,
+                }}
                 value={filters.classId}
-                onChange={(e) => setFilters({ ...filters, classId: e.target.value, page: 1 })}
+                onChange={(event) =>
+                  setFilters({
+                    ...filters,
+                    classId: event.target.value,
+                    page: 1,
+                  })
+                }
               >
                 <option value="">All Classes</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.section})</option>
+
+                {classes.map((classItem) => (
+                  <option
+                    key={classItem.id}
+                    value={classItem.id}
+                  >
+                    {classItem.name} ({classItem.section})
+                  </option>
                 ))}
               </select>
             )}
 
             <select
               className="form-select"
-              style={{ width: 'auto', minWidth: 165 }}
+              style={{
+                width: 'auto',
+                minWidth: 165,
+              }}
               value={filters.subjectId}
-              onChange={(e) => setFilters({ ...filters, subjectId: e.target.value, page: 1 })}
+              onChange={(event) =>
+                setFilters({
+                  ...filters,
+                  subjectId: event.target.value,
+                  page: 1,
+                })
+              }
             >
               <option value="">All Subjects</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+
+              {subjects.map((subject) => (
+                <option key={subject.id} value={subject.id}>
+                  {subject.name}
+                </option>
               ))}
             </select>
 
             <select
               className="form-select"
-              style={{ width: 'auto', minWidth: 130 }}
+              style={{
+                width: 'auto',
+                minWidth: 130,
+              }}
               value={filters.term}
-              onChange={(e) => setFilters({ ...filters, term: e.target.value, page: 1 })}
+              onChange={(event) =>
+                setFilters({
+                  ...filters,
+                  term: event.target.value,
+                  page: 1,
+                })
+              }
             >
               <option value="">All Terms</option>
               <option value="Term 1">Term 1</option>
@@ -257,23 +530,47 @@ export default function ResultsPage() {
 
             <select
               className="form-select"
-              style={{ width: 'auto', minWidth: 125 }}
+              style={{
+                width: 'auto',
+                minWidth: 125,
+              }}
               value={filters.grade}
-              onChange={(e) => setFilters({ ...filters, grade: e.target.value, page: 1 })}
+              onChange={(event) =>
+                setFilters({
+                  ...filters,
+                  grade: event.target.value,
+                  page: 1,
+                })
+              }
             >
               <option value="">All Grades</option>
-              {['A+', 'A', 'B+', 'B', 'C+', 'C', 'D', 'F'].map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
+
+              {['A+', 'A', 'B+', 'B', 'C+', 'C', 'D', 'F'].map(
+                (grade) => (
+                  <option key={grade} value={grade}>
+                    {grade}
+                  </option>
+                )
+              )}
             </select>
           </div>
         </div>
       </div>
 
-      <ErrorBanner message={error} onRetry={fetchResults} />
+      {/* ERROR */}
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={fetchResults}
+        />
+      )}
 
+      {/* RESULTS TABLE */}
       {loading ? (
-        <LoadingState message="Loading examination results..." rows={6} />
+        <LoadingState
+          message="Loading examination results..."
+          rows={6}
+        />
       ) : (
         <div className="card">
           {results.length === 0 ? (
@@ -295,51 +592,124 @@ export default function ResultsPage() {
                       <th>Score</th>
                       <th>Grade</th>
                       <th>Remarks</th>
-                      {canEdit && <th style={{ textAlign: 'right' }}>Actions</th>}
+                      {canEdit && (
+                        <th style={{ textAlign: 'right' }}>
+                          Actions
+                        </th>
+                      )}
                     </tr>
                   </thead>
+
                   <tbody>
-                    {results.map((r) => {
-                      const pct = r.max_score ? Math.round((Number(r.score) / Number(r.max_score)) * 100) : 0;
+                    {results.map((result) => {
+                      const percentage = result.max_score
+                        ? Math.round(
+                            (Number(result.score) /
+                              Number(result.max_score)) *
+                              100
+                          )
+                        : 0;
+
                       return (
-                        <tr key={r.id}>
+                        <tr key={result.id}>
                           {!isStudent && (
                             <td>
-                              <div style={{ fontWeight: 600 }}>{r.student_name}</div>
-                              <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                {r.student_code}
+                              <div style={{ fontWeight: 600 }}>
+                                {result.student_name}
+                              </div>
+
+                              <div
+                                style={{
+                                  fontSize: '0.76rem',
+                                  color: 'var(--text-muted)',
+                                }}
+                              >
+                                {result.student_email || '—'}
                               </div>
                             </td>
                           )}
+
                           <td>
-                            <div style={{ fontWeight: 600 }}>{r.subject_name}</div>
-                            <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                              {r.subject_code}
+                            <div style={{ fontWeight: 600 }}>
+                              {result.subject_name}
+                            </div>
+
+                            <div
+                              className="mono"
+                              style={{
+                                fontSize: '0.76rem',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              {result.subject_code}
                             </div>
                           </td>
-                          <td>{r.class_name} ({r.section})</td>
+
                           <td>
-                            <div>{r.term}</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{r.assessment_type}</div>
+                            {result.class_name} ({result.section})
                           </td>
+
                           <td>
-                            <div className="mono" style={{ fontWeight: 600 }}>
-                              {r.score}/{r.max_score} ({pct}%)
+                            <div>{result.term}</div>
+
+                            <div
+                              style={{
+                                fontSize: '0.78rem',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              {result.assessment_type}
                             </div>
                           </td>
-                          <td><Badge>{r.grade}</Badge></td>
-                          <td style={{ color: 'var(--text-secondary)' }}>{r.remarks || '—'}</td>
+
+                          <td>
+                            <div
+                              className="mono"
+                              style={{ fontWeight: 600 }}
+                            >
+                              {result.score}/{result.max_score} ({percentage}%)
+                            </div>
+                          </td>
+
+                          <td>
+                            <Badge>{result.grade}</Badge>
+                          </td>
+
+                          <td
+                            style={{
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            {result.remarks || '—'}
+                          </td>
+
                           {canEdit && (
                             <td style={{ textAlign: 'right' }}>
-                              <div style={{ display: 'inline-flex', gap: 6 }}>
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>
+                              <div
+                                style={{
+                                  display: 'inline-flex',
+                                  gap: 6,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => openEdit(result)}
+                                  title="Edit result"
+                                >
                                   <Pencil size={14} />
                                 </button>
+
                                 <button
                                   type="button"
                                   className="btn btn-ghost btn-sm"
-                                  style={{ color: 'var(--danger-text)' }}
-                                  onClick={() => setDeleteTarget(r)}
+                                  style={{
+                                    color: 'var(--danger-text)',
+                                  }}
+                                  onClick={() =>
+                                    setDeleteTarget(result)
+                                  }
+                                  title="Delete result"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -352,92 +722,207 @@ export default function ResultsPage() {
                   </tbody>
                 </table>
               </div>
+
               <Pagination
                 page={pagination.page}
                 totalPages={pagination.totalPages}
                 total={pagination.total}
-                onPageChange={(p) => setFilters({ ...filters, page: p })}
+                onPageChange={(page) =>
+                  setFilters({
+                    ...filters,
+                    page,
+                  })
+                }
               />
             </>
           )}
         </div>
       )}
 
+      {/* CREATE / EDIT MODAL */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? 'Update Examination Score' : 'Record Examination Score'}
+        title={
+          editing
+            ? 'Update Examination Score'
+            : 'Record Examination Score'
+        }
         footer={
           <>
-            <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button type="submit" form="result-form" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Saving...' : editing ? 'Update Score' : 'Save Score'}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setModalOpen(false)}
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              form="result-form"
+              className="btn btn-primary"
+              disabled={saving}
+            >
+              {saving
+                ? 'Saving...'
+                : editing
+                  ? 'Update Score'
+                  : 'Save Score'}
             </button>
           </>
         }
       >
-        <form id="result-form" onSubmit={handleSave} className="form-grid" noValidate>
+        <form
+          id="result-form"
+          onSubmit={handleSave}
+          className="form-grid"
+          noValidate
+        >
           {!editing && (
             <>
+              {/* STUDENT */}
               <div className="form-field full-span">
-                <label className="form-label" htmlFor="res-stu">Student *</label>
+                <label
+                  className="form-label"
+                  htmlFor="res-stu"
+                >
+                  Student *
+                </label>
+
                 <select
                   id="res-stu"
-                  className={`form-select ${formErrors.studentId ? 'has-error' : ''}`}
+                  className={`form-select ${
+                    formErrors.studentId ? 'has-error' : ''
+                  }`}
                   value={form.studentId}
-                  onChange={(e) => handleStudentSelect(e.target.value)}
+                  onChange={(event) =>
+                    handleStudentSelect(event.target.value)
+                  }
                 >
                   <option value="">Select student...</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.student_code} — {s.full_name} {s.current_class_name ? `(${s.current_class_name})` : ''}
+
+                  {students.map((student) => (
+                    <option key={student.id} value={student.id}>
+                      {student.full_name}
+                      {student.current_class_name
+                        ? ` (${student.current_class_name})`
+                        : ''}
                     </option>
                   ))}
                 </select>
-                {formErrors.studentId && <span className="field-error">{formErrors.studentId}</span>}
+
+                {formErrors.studentId && (
+                  <span className="field-error">
+                    {formErrors.studentId}
+                  </span>
+                )}
               </div>
 
+              {/* CLASS */}
               <div className="form-field">
-                <label className="form-label" htmlFor="res-cls">Class *</label>
+                <label
+                  className="form-label"
+                  htmlFor="res-cls"
+                >
+                  Class *
+                </label>
+
                 <select
                   id="res-cls"
-                  className={`form-select ${formErrors.classId ? 'has-error' : ''}`}
+                  className={`form-select ${
+                    formErrors.classId ? 'has-error' : ''
+                  }`}
                   value={form.classId}
-                  onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      classId: event.target.value,
+                      subjectId: '',
+                    })
+                  }
                 >
                   <option value="">Select class...</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name} ({c.section})</option>
+
+                  {classes.map((classItem) => (
+                    <option
+                      key={classItem.id}
+                      value={classItem.id}
+                    >
+                      {classItem.name} ({classItem.section})
+                    </option>
                   ))}
                 </select>
-                {formErrors.classId && <span className="field-error">{formErrors.classId}</span>}
+
+                {formErrors.classId && (
+                  <span className="field-error">
+                    {formErrors.classId}
+                  </span>
+                )}
               </div>
 
+              {/* SUBJECT */}
               <div className="form-field">
-                <label className="form-label" htmlFor="res-sub">Subject *</label>
+                <label
+                  className="form-label"
+                  htmlFor="res-sub"
+                >
+                  Subject *
+                </label>
+
                 <select
                   id="res-sub"
-                  className={`form-select ${formErrors.subjectId ? 'has-error' : ''}`}
+                  className={`form-select ${
+                    formErrors.subjectId ? 'has-error' : ''
+                  }`}
                   value={form.subjectId}
-                  onChange={(e) => setForm({ ...form, subjectId: e.target.value })}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      subjectId: event.target.value,
+                    })
+                  }
                 >
                   <option value="">Select subject...</option>
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+
+                  {subjects.map((subject) => (
+                    <option
+                      key={subject.id}
+                      value={subject.id}
+                    >
+                      {subject.code} — {subject.name}
+                    </option>
                   ))}
                 </select>
-                {formErrors.subjectId && <span className="field-error">{formErrors.subjectId}</span>}
+
+                {formErrors.subjectId && (
+                  <span className="field-error">
+                    {formErrors.subjectId}
+                  </span>
+                )}
               </div>
             </>
           )}
 
+          {/* TERM */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-term">Term</label>
+            <label
+              className="form-label"
+              htmlFor="res-term"
+            >
+              Term
+            </label>
+
             <select
               id="res-term"
               className="form-select"
               value={form.term}
-              onChange={(e) => setForm({ ...form, term: e.target.value })}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  term: event.target.value,
+                })
+              }
             >
               <option value="Term 1">Term 1</option>
               <option value="Term 2">Term 2</option>
@@ -445,71 +930,150 @@ export default function ResultsPage() {
             </select>
           </div>
 
+          {/* ASSESSMENT TYPE */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-type">Assessment Type</label>
+            <label
+              className="form-label"
+              htmlFor="res-type"
+            >
+              Assessment Type
+            </label>
+
             <select
               id="res-type"
               className="form-select"
               value={form.assessmentType}
-              onChange={(e) => setForm({ ...form, assessmentType: e.target.value })}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  assessmentType: event.target.value,
+                })
+              }
             >
               <option value="Midterm Exam">Midterm Exam</option>
               <option value="Final Exam">Final Exam</option>
-              <option value="Continuous Assessment">Continuous Assessment</option>
+              <option value="Continuous Assessment">
+                Continuous Assessment
+              </option>
               <option value="Lab Practical">Lab Practical</option>
             </select>
           </div>
 
+          {/* SCORE */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-score">Score *</label>
+            <label
+              className="form-label"
+              htmlFor="res-score"
+            >
+              Score *
+            </label>
+
             <input
               id="res-score"
               type="number"
               step="0.5"
-              className={`form-input ${formErrors.score ? 'has-error' : ''}`}
+              min="0"
+              className={`form-input ${
+                formErrors.score ? 'has-error' : ''
+              }`}
               value={form.score}
-              onChange={(e) => setForm({ ...form, score: e.target.value })}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  score: event.target.value,
+                })
+              }
               placeholder="e.g. 88"
             />
-            {formErrors.score && <span className="field-error">{formErrors.score}</span>}
+
+            {formErrors.score && (
+              <span className="field-error">
+                {formErrors.score}
+              </span>
+            )}
           </div>
 
+          {/* MAX SCORE */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-max">Max Score</label>
+            <label
+              className="form-label"
+              htmlFor="res-max"
+            >
+              Maximum Score
+            </label>
+
             <input
               id="res-max"
               type="number"
-              className={`form-input ${formErrors.maxScore ? 'has-error' : ''}`}
+              min="1"
+              className={`form-input ${
+                formErrors.maxScore ? 'has-error' : ''
+              }`}
               value={form.maxScore}
-              onChange={(e) => setForm({ ...form, maxScore: e.target.value })}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  maxScore: event.target.value,
+                })
+              }
             />
-            {formErrors.maxScore && <span className="field-error">{formErrors.maxScore}</span>}
+
+            {formErrors.maxScore && (
+              <span className="field-error">
+                {formErrors.maxScore}
+              </span>
+            )}
           </div>
 
+          {/* EXAM DATE */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-date">Exam Date</label>
+            <label
+              className="form-label"
+              htmlFor="res-date"
+            >
+              Examination Date
+            </label>
+
             <input
               id="res-date"
               type="date"
               className="form-input"
               value={form.examDate}
-              onChange={(e) => setForm({ ...form, examDate: e.target.value })}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  examDate: event.target.value,
+                })
+              }
             />
           </div>
 
+          {/* REMARKS */}
           <div className="form-field">
-            <label className="form-label" htmlFor="res-remarks">Remarks (auto-filled if empty)</label>
+            <label
+              className="form-label"
+              htmlFor="res-remarks"
+            >
+              Remarks
+            </label>
+
             <input
               id="res-remarks"
               className="form-input"
               value={form.remarks}
-              onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-              placeholder="e.g. Strong analytical work"
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  remarks: event.target.value,
+                })
+              }
+              placeholder="e.g. Excellent performance"
             />
           </div>
         </form>
       </Modal>
 
+      {/* DELETE CONFIRMATION */}
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}

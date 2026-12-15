@@ -2,97 +2,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import Badge from '../components/UI/Badge.jsx';
-import ConfirmDialog from '../components/UI/ConfirmDialog.jsx';
-import EmptyState from '../components/UI/EmptyState.jsx';
-import Modal from '../components/UI/Modal.jsx';
-import Pagination from '../components/UI/Pagination.jsx';
-
-const STORAGE_KEY = 'student_portal_enrollments';
-
-const demoStudents = [
-  { id: 1, student_code: 'STU001', full_name: 'John Smith' },
-  { id: 2, student_code: 'STU002', full_name: 'Mary Johnson' },
-  { id: 3, student_code: 'STU003', full_name: 'David Williams' },
-  { id: 4, student_code: 'STU004', full_name: 'Sarah Brown' },
-  { id: 5, student_code: 'STU005', full_name: 'Peter Davis' }
-];
-
-const demoClasses = [
-  { id: 1, name: 'JSS 1', section: 'A', homeroom_teacher: 'Mr. James', capacity: 40 },
-  { id: 2, name: 'JSS 1', section: 'B', homeroom_teacher: 'Mrs. Grace', capacity: 40 },
-  { id: 3, name: 'JSS 2', section: 'A', homeroom_teacher: 'Mr. David', capacity: 40 },
-  { id: 4, name: 'JSS 3', section: 'A', homeroom_teacher: 'Mrs. Esther', capacity: 40 },
-  { id: 5, name: 'SS 1', section: 'A', homeroom_teacher: 'Mr. Michael', capacity: 35 }
-];
-
-const initialEnrollments = [
-  {
-    id: 1,
-    student_id: 1,
-    student_name: 'John Smith',
-    student_code: 'STU001',
-    class_id: 1,
-    class_name: 'JSS 1',
-    section: 'A',
-    homeroom_teacher: 'Mr. James',
-    academic_year: '2026/2027',
-    enrolled_at: '2026-09-10',
-    status: 'active'
-  },
-  {
-    id: 2,
-    student_id: 2,
-    student_name: 'Mary Johnson',
-    student_code: 'STU002',
-    class_id: 2,
-    class_name: 'JSS 1',
-    section: 'B',
-    homeroom_teacher: 'Mrs. Grace',
-    academic_year: '2026/2027',
-    enrolled_at: '2026-09-11',
-    status: 'active'
-  },
-  {
-    id: 3,
-    student_id: 3,
-    student_name: 'David Williams',
-    student_code: 'STU003',
-    class_id: 3,
-    class_name: 'JSS 2',
-    section: 'A',
-    homeroom_teacher: 'Mr. David',
-    academic_year: '2026/2027',
-    enrolled_at: '2026-09-12',
-    status: 'active'
-  },
-  {
-    id: 4,
-    student_id: 4,
-    student_name: 'Sarah Brown',
-    student_code: 'STU004',
-    class_id: 4,
-    class_name: 'JSS 3',
-    section: 'A',
-    homeroom_teacher: 'Mrs. Esther',
-    academic_year: '2025/2026',
-    enrolled_at: '2025-09-08',
-    status: 'completed'
-  }
-];
+import ConfirmDialog from '../components/UI/ConfirmDialog';
+import EmptyState from '../components/UI/EmptyState';
+import Modal from '../components/UI/Modal';
+import Pagination from '../components/UI/Pagination';
+import ApiUrl from '../constants/ApiUrl';
 
 export default function EnrollmentsPage() {
   const role = localStorage.getItem('userRole') || 'student';
   const isAdmin = role === 'admin' || role === 'administrator';
   const isStudent = role === 'student';
 
-  const [enrollments, setEnrollments] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : initialEnrollments;
-    } catch {
-      return initialEnrollments;
-    }
-  });
+  const [enrollments, setEnrollments] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [classes, setClasses] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [filters, setFilters] = useState({
     search: '',
@@ -103,6 +30,8 @@ export default function EnrollmentsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [message, setMessage] = useState('');
 
   const [form, setForm] = useState({
     studentId: '',
@@ -111,18 +40,64 @@ export default function EnrollmentsPage() {
     status: 'active'
   });
 
-  const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-  const [message, setMessage] = useState('');
+  // LOAD ENROLLMENTS
+  const fetchEnrollments = async () => {
+    try {
+      const response = await fetch(ApiUrl.ENROLLMENTS);
+      const result = await response.json();
 
-  const [students] = useState(demoStudents);
-  const [classes] = useState(demoClasses);
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Failed to load enrollments.');
+      }
 
-  // SAVE ENROLLMENTS IN BROWSER STORAGE
+      setEnrollments(result.data || []);
+    } catch (error) {
+      console.error('FETCH ENROLLMENTS ERROR:', error);
+      setMessage(error.message || 'Unable to load enrollments.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // LOAD STUDENTS
+  const fetchStudents = async () => {
+    try {
+      const response = await fetch(ApiUrl.STUDENTS_LIST);
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Failed to load students.');
+      }
+
+      setStudents(result.data || []);
+    } catch (error) {
+      console.error('FETCH STUDENTS ERROR:', error);
+      setMessage(error.message || 'Unable to load students.');
+    }
+  };
+
+  // LOAD CLASSES
+  const fetchClasses = async () => {
+    try {
+      const response = await fetch(ApiUrl.CLASSES);
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Failed to load classes.');
+      }
+
+      setClasses(result.data || []);
+    } catch (error) {
+      console.error('FETCH CLASSES ERROR:', error);
+      setMessage(error.message || 'Unable to load classes.');
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(enrollments));
-  }, [enrollments]);
+    fetchEnrollments();
+    fetchStudents();
+    fetchClasses();
+  }, []);
 
   // FILTER ENROLLMENTS
   const filteredEnrollments = useMemo(() => {
@@ -148,7 +123,10 @@ export default function EnrollmentsPage() {
 
   // PAGINATION
   const limit = 15;
-  const totalPages = Math.max(1, Math.ceil(filteredEnrollments.length / limit));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredEnrollments.length / limit)
+  );
 
   const paginatedEnrollments = filteredEnrollments.slice(
     (filters.page - 1) * limit,
@@ -164,12 +142,14 @@ export default function EnrollmentsPage() {
   // OPEN CREATE MODAL
   const openCreate = () => {
     setEditing(null);
+
     setForm({
       studentId: '',
       classId: '',
       academicYear: '2026/2027',
       status: 'active'
     });
+
     setMessage('');
     setModalOpen(true);
   };
@@ -177,23 +157,25 @@ export default function EnrollmentsPage() {
   // OPEN EDIT MODAL
   const openEdit = (enr) => {
     setEditing(enr);
+
     setForm({
       studentId: enr.student_id,
       classId: enr.class_id,
       academicYear: enr.academic_year || '2026/2027',
       status: enr.status || 'active'
     });
+
     setMessage('');
     setModalOpen(true);
   };
 
   // CREATE OR UPDATE ENROLLMENT
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     setMessage('');
 
-    if (!editing && (!form.studentId || !form.classId)) {
-      setMessage('Please select both student and class.');
+    if (!editing && !form.studentId) {
+      setMessage('Please select a student.');
       return;
     }
 
@@ -202,94 +184,96 @@ export default function EnrollmentsPage() {
       return;
     }
 
-    setSaving(true);
-
-    const selectedClass = classes.find(
-      (c) => String(c.id) === String(form.classId)
-    );
-
-    if (!selectedClass) {
-      setMessage('Selected class was not found.');
-      setSaving(false);
+    if (!form.academicYear.trim()) {
+      setMessage('Please enter the academic year.');
       return;
     }
 
-    if (editing) {
-      setEnrollments((prev) =>
-        prev.map((enr) =>
-          enr.id === editing.id
-            ? {
-                ...enr,
-                class_id: selectedClass.id,
-                class_name: selectedClass.name,
-                section: selectedClass.section,
-                homeroom_teacher: selectedClass.homeroom_teacher,
-                academic_year: form.academicYear,
-                status: form.status
-              }
-            : enr
-        )
-      );
+    setSaving(true);
 
-      setMessage('Enrollment updated successfully.');
-    } else {
-      const selectedStudent = students.find(
-        (s) => String(s.id) === String(form.studentId)
-      );
-
-      if (!selectedStudent) {
-        setMessage('Please select a valid student.');
-        setSaving(false);
-        return;
-      }
-
-      const alreadyEnrolled = enrollments.some(
-        (enr) =>
-          String(enr.student_id) === String(selectedStudent.id) &&
-          String(enr.academic_year) === String(form.academicYear)
-      );
-
-      if (alreadyEnrolled) {
-        setMessage('This student already has an enrollment for this academic year.');
-        setSaving(false);
-        return;
-      }
-
-      const newEnrollment = {
-        id: Date.now(),
-        student_id: selectedStudent.id,
-        student_name: selectedStudent.full_name,
-        student_code: selectedStudent.student_code,
-        class_id: selectedClass.id,
-        class_name: selectedClass.name,
-        section: selectedClass.section,
-        homeroom_teacher: selectedClass.homeroom_teacher,
-        academic_year: form.academicYear,
-        enrolled_at: new Date().toISOString().slice(0, 10),
+    try {
+      const payload = {
+        studentId: editing ? editing.student_id : Number(form.studentId),
+        classId: Number(form.classId),
+        academicYear: form.academicYear,
         status: form.status
       };
 
-      setEnrollments((prev) => [newEnrollment, ...prev]);
-      setMessage('Student assigned to class successfully.');
-    }
+      const url = editing
+        ? `${ApiUrl.ENROLLMENTS}/${editing.id}`
+        : ApiUrl.ENROLLMENTS;
 
-    setSaving(false);
-    setModalOpen(false);
+      const response = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Unable to save enrollment.');
+      }
+
+      setModalOpen(false);
+      setMessage(
+        editing
+          ? 'Enrollment updated successfully.'
+          : 'Student assigned to class successfully.'
+      );
+
+      await fetchEnrollments();
+    } catch (error) {
+      console.error('SAVE ENROLLMENT ERROR:', error);
+      setMessage(error.message || 'Something went wrong.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // DELETE ENROLLMENT
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
 
     setDeleting(true);
+    setMessage('');
 
-    setEnrollments((prev) =>
-      prev.filter((enr) => enr.id !== deleteTarget.id)
+    try {
+      const response = await fetch(
+        `${ApiUrl.ENROLLMENTS}/${deleteTarget.id}`,
+        {
+          method: 'DELETE'
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Unable to remove enrollment.');
+      }
+
+      setDeleteTarget(null);
+      setMessage('Enrollment removed successfully.');
+
+      await fetchEnrollments();
+    } catch (error) {
+      console.error('DELETE ENROLLMENT ERROR:', error);
+      setMessage(error.message || 'Unable to remove enrollment.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // DISPLAY CLASS TEACHER
+  const getTeacherName = (classItem) => {
+    return (
+      classItem.homeroom_teacher ||
+      classItem.teacher_name ||
+      classItem.class_teacher_name ||
+      '—'
     );
-
-    setDeleteTarget(null);
-    setDeleting(false);
-    setMessage('Enrollment removed successfully.');
   };
 
   return (
@@ -300,6 +284,7 @@ export default function EnrollmentsPage() {
           <h1 className="page-title">
             {isStudent ? 'My Class Enrollments' : 'Student Enrollments'}
           </h1>
+
           <p className="page-subtitle">
             Assign students to classes and track academic year placements.
           </p>
@@ -317,12 +302,14 @@ export default function EnrollmentsPage() {
       </div>
 
       {message && (
-        <div style={{
-          padding: 12,
-          borderRadius: 8,
-          background: '#dcfce7',
-          color: '#166534'
-        }}>
+        <div
+          style={{
+            padding: 12,
+            borderRadius: 8,
+            background: '#dcfce7',
+            color: '#166534'
+          }}
+        >
           {message}
         </div>
       )}
@@ -334,6 +321,7 @@ export default function EnrollmentsPage() {
 
               <div className="search-box">
                 <Search size={16} />
+
                 <input
                   type="text"
                   className="form-input"
@@ -362,6 +350,7 @@ export default function EnrollmentsPage() {
                 }
               >
                 <option value="">All Classes</option>
+
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.section})
@@ -394,7 +383,11 @@ export default function EnrollmentsPage() {
       )}
 
       <div className="card">
-        {paginatedEnrollments.length === 0 ? (
+        {loading ? (
+          <div style={{ padding: 30, textAlign: 'center' }}>
+            Loading enrollments...
+          </div>
+        ) : paginatedEnrollments.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
             title="No enrollment records found"
@@ -412,6 +405,7 @@ export default function EnrollmentsPage() {
                     <th>Academic Year</th>
                     <th>Enrolled Date</th>
                     <th>Status</th>
+
                     {isAdmin && (
                       <th style={{ textAlign: 'right' }}>Actions</th>
                     )}
@@ -425,6 +419,7 @@ export default function EnrollmentsPage() {
                         <div style={{ fontWeight: 600 }}>
                           {enr.student_name}
                         </div>
+
                         <div
                           className="mono"
                           style={{
@@ -432,7 +427,7 @@ export default function EnrollmentsPage() {
                             color: 'var(--text-muted)'
                           }}
                         >
-                          {enr.student_code}
+                          {enr.student_code || enr.student_email || ''}
                         </div>
                       </td>
 
@@ -445,7 +440,7 @@ export default function EnrollmentsPage() {
                       <td className="mono">{enr.academic_year}</td>
 
                       <td className="mono">
-                        {enr.enrolled_at || '—'}
+                        {enr.enrolled_at || enr.created_at || '—'}
                       </td>
 
                       <td>
@@ -454,10 +449,12 @@ export default function EnrollmentsPage() {
 
                       {isAdmin && (
                         <td style={{ textAlign: 'right' }}>
-                          <div style={{
-                            display: 'inline-flex',
-                            gap: 6
-                          }}>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              gap: 6
+                            }}
+                          >
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
@@ -554,7 +551,7 @@ export default function EnrollmentsPage() {
 
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.student_code} — {s.full_name}
+                    {s.full_name} {s.email ? `— ${s.email}` : ''}
                   </option>
                 ))}
               </select>
@@ -634,7 +631,7 @@ export default function EnrollmentsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Remove Enrollments"
+        title="Remove Enrollment"
         message={`Remove ${deleteTarget?.student_name} from ${deleteTarget?.class_name}?`}
       />
 

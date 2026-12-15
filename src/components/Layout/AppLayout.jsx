@@ -1,5 +1,7 @@
+
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+
 import {
   Award,
   BookOpen,
@@ -16,113 +18,125 @@ import {
   Users,
   X,
 } from 'lucide-react';
+
 import { useAuth } from '../../context/AuthContext.jsx';
 import Badge from '../UI/Badge.jsx';
 
 export default function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [theme, setTheme] = useState(() => localStorage.getItem('portal_theme') || 'light');
+
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem('portal_theme') || 'light'
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('portal_theme', theme);
   }, [theme]);
 
+  // LOGOUT
   const handleLogout = () => {
+    const loginPath = isAdmin ? '/admin/login' : '/login';
+
     logout();
-    navigate('/login');
+    navigate(loginPath, { replace: true });
   };
 
- 
-const navItems = [
-  {
-    section: 'Overview',
-    links: [
-      {
-        to: '/dashboard',
-        label: 'Dashboard',
-        icon: LayoutDashboard,
-        roles: ['admin', 'teacher', 'student'],
-      },
-    ],
-  },
-  {
-    section: 'Academic Records',
-    links: [
-      {
-        to: '/students',
-        label: 'Students',
-        icon: GraduationCap,
-        roles: ['admin', 'teacher'],
-      },
-      {
-        to: '/teachers',
-        label: 'Teachers',
-        icon: UserCheck,
-        roles: ['admin', 'teacher'],
-      },
-      {
-        to: '/classes',
-        label: 'Classes',
-        icon: School,
-        roles: ['admin', 'teacher', 'student'],
-      },
-      {
-        to: '/subjects',
-        label: 'Subjects',
-        icon: BookOpen,
-        roles: ['admin', 'teacher'],
-      },
-      {
-        to: '/enrollments',
-        label: 'Enrollments',
-        icon: ClipboardList,
-        roles: ['admin', 'teacher', 'student'],
-      },
-      {
-        to: '/results',
-        label: 'Exam Results',
-        icon: Award,
-        roles: ['admin', 'teacher'],
-      },
-    ],
-  },
-  {
-    section: 'Account',
-    links: [
-      {
-        to: '/profile',
-        label: 'My Profile',
-        icon: UserCog,
-        roles: ['admin', 'teacher', 'student'],
-      },
-    ],
-  },
-];
+  // SIDEBAR NAVIGATION
+  const navItems = [
+    {
+      section: 'Overview',
+      links: [
+        {
+          to: isAdmin ? '/admin/dashboard' : '/dashboard',
+          label: 'Dashboard',
+          icon: LayoutDashboard,
+        },
+      ],
+    },
+    {
+      section: 'Academic Records',
+      links: [
+        {
+          to: '/students',
+          label: 'Students',
+          icon: GraduationCap,
+        },
+        {
+          to: '/teachers',
+          label: 'Teachers',
+          icon: UserCheck,
+        },
+        {
+          to: '/classes',
+          label: 'Classes',
+          icon: School,
+        },
+        {
+          to: '/subjects',
+          label: 'Subjects',
+          icon: BookOpen,
+        },
+        {
+          to: '/enrollments',
+          label: 'Enrollments',
+          icon: ClipboardList,
+        },
+        {
+          to: '/results',
+          label: 'Exam Results',
+          icon: Award,
+        },
+      ],
+    },
 
+    // ADMIN DOES NOT NEED PROFILE MENU
+    ...(!isAdmin
+      ? [
+          {
+            section: 'Account',
+            links: [
+              {
+                to: '/profile',
+                label: 'My Profile',
+                icon: UserCog,
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
 
+  // USER INITIALS
   const initials = (user?.full_name || 'U')
     .split(' ')
     .slice(0, 2)
-    .map((p) => p[0])
+    .map((part) => part[0])
     .join('')
     .toUpperCase();
 
   return (
     <div className="app-shell">
       {sidebarOpen && (
-        <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+        <div
+          className="sidebar-overlay"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
       )}
 
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
           <div className="brand-mark">LA</div>
+
           <div style={{ flex: 1 }}>
             <div className="brand-title">Lumina Academy</div>
             <div className="brand-subtitle">School Portal</div>
           </div>
+
           <button
             type="button"
             className="btn btn-ghost btn-icon mobile-menu-btn"
@@ -135,29 +149,31 @@ const navItems = [
         </div>
 
         <nav className="sidebar-nav" aria-label="Primary navigation">
-          {navItems.map((group) => {
-            const visibleLinks = group.links.filter((item) => item.roles.includes(user?.role));
-            if (visibleLinks.length === 0) return null;
-            return (
-              <div key={group.section}>
-                <div className="nav-section-label">{group.section}</div>
-                {visibleLinks.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                      onClick={() => setSidebarOpen(false)}
-                    >
-                      <Icon size={18} />
-                      <span>{item.label}</span>
-                    </NavLink>
-                  );
-                })}
+          {navItems.map((group) => (
+            <div key={group.section}>
+              <div className="nav-section-label">
+                {group.section}
               </div>
-            );
-          })}
+
+              {group.links.map((item) => {
+                const Icon = item.icon;
+
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `nav-link ${isActive ? 'active' : ''}`
+                    }
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <Icon size={18} />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
@@ -188,6 +204,7 @@ const navItems = [
             >
               {initials}
             </div>
+
             <div style={{ minWidth: 0, flex: 1 }}>
               <div
                 style={{
@@ -201,16 +218,34 @@ const navItems = [
               >
                 {user?.full_name}
               </div>
-              <div style={{ fontSize: '0.73rem', color: '#94a3b8', textTransform: 'capitalize' }}>
-                {user?.role} {user?.student_code ? `• ${user.student_code}` : user?.employee_code ? `• ${user.employee_code}` : ''}
+
+              <div
+                style={{
+                  fontSize: '0.73rem',
+                  color: '#94a3b8',
+                  textTransform: 'capitalize',
+                }}
+              >
+                {user?.role}
+                {user?.student_code
+                  ? ` • ${user.student_code}`
+                  : user?.employee_code
+                    ? ` • ${user.employee_code}`
+                    : ''}
               </div>
             </div>
           </div>
+
           <button
             type="button"
             onClick={handleLogout}
             className="nav-link"
-            style={{ width: '100%', border: 'none', background: 'transparent', cursor: 'pointer' }}
+            style={{
+              width: '100%',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+            }}
           >
             <LogOut size={18} />
             <span>Sign Out</span>
@@ -229,24 +264,52 @@ const navItems = [
             >
               <Menu size={18} />
             </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+              }}
+            >
               <Users size={16} color="var(--text-muted)" />
-              <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                Academic Session <strong style={{ color: 'var(--text-primary)' }}>2026/2027</strong>
+
+              <span
+                style={{
+                  fontSize: '0.88rem',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 500,
+                }}
+              >
+                Academic Session{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  2026/2027
+                </strong>
               </span>
             </div>
           </div>
 
           <div className="topbar-right">
             <Badge>{user?.role}</Badge>
+
             <button
               type="button"
               className="btn btn-secondary btn-icon"
-              onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
-              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+              onClick={() =>
+                setTheme((previous) =>
+                  previous === 'light' ? 'dark' : 'light'
+                )
+              }
+              title={`Switch to ${
+                theme === 'light' ? 'dark' : 'light'
+              } mode`}
               aria-label="Toggle color theme"
             >
-              {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+              {theme === 'light' ? (
+                <Moon size={17} />
+              ) : (
+                <Sun size={17} />
+              )}
             </button>
           </div>
         </header>
