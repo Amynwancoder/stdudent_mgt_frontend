@@ -123,6 +123,7 @@ export default function EnrollmentsPage() {
 
   // PAGINATION
   const limit = 15;
+
   const totalPages = Math.max(
     1,
     Math.ceil(filteredEnrollments.length / limit)
@@ -193,7 +194,9 @@ export default function EnrollmentsPage() {
 
     try {
       const payload = {
-        studentId: editing ? editing.student_id : Number(form.studentId),
+        studentId: editing
+          ? editing.student_id
+          : Number(form.studentId),
         classId: Number(form.classId),
         academicYear: form.academicYear,
         status: form.status
@@ -218,6 +221,7 @@ export default function EnrollmentsPage() {
       }
 
       setModalOpen(false);
+
       setMessage(
         editing
           ? 'Enrollment updated successfully.'
@@ -266,19 +270,10 @@ export default function EnrollmentsPage() {
     }
   };
 
-  // DISPLAY CLASS TEACHER
-  const getTeacherName = (classItem) => {
-    return (
-      classItem.homeroom_teacher ||
-      classItem.teacher_name ||
-      classItem.class_teacher_name ||
-      '—'
-    );
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
+      {/* PAGE HEADER */}
       <div className="page-header">
         <div>
           <h1 className="page-title">
@@ -301,6 +296,7 @@ export default function EnrollmentsPage() {
         )}
       </div>
 
+      {/* MESSAGE */}
       {message && (
         <div
           style={{
@@ -314,6 +310,7 @@ export default function EnrollmentsPage() {
         </div>
       )}
 
+      {/* FILTERS */}
       {!isStudent && (
         <div className="card card-padded">
           <div className="toolbar">
@@ -358,6 +355,7 @@ export default function EnrollmentsPage() {
                 ))}
               </select>
 
+              {/* DATABASE STATUS FILTER */}
               <select
                 className="form-select"
                 style={{ width: 'auto', minWidth: 145 }}
@@ -372,9 +370,7 @@ export default function EnrollmentsPage() {
               >
                 <option value="">All Statuses</option>
                 <option value="active">Active</option>
-                <option value="completed">Completed</option>
-                <option value="transferred">Transferred</option>
-                <option value="dropped">Dropped</option>
+                <option value="inactive">Inactive</option>
               </select>
 
             </div>
@@ -382,6 +378,7 @@ export default function EnrollmentsPage() {
         </div>
       )}
 
+      {/* ENROLLMENTS TABLE */}
       <div className="card">
         {loading ? (
           <div style={{ padding: 30, textAlign: 'center' }}>
@@ -602,6 +599,7 @@ export default function EnrollmentsPage() {
               />
             </div>
 
+            {/* DATABASE STATUS OPTIONS ONLY */}
             <div className="form-field">
               <label className="form-label" htmlFor="enr-status">
                 Status
@@ -616,9 +614,7 @@ export default function EnrollmentsPage() {
                 }
               >
                 <option value="active">Active</option>
-                <option value="completed">Completed</option>
-                <option value="transferred">Transferred</option>
-                <option value="dropped">Dropped</option>
+                <option value="inactive">Inactive</option>
               </select>
             </div>
           </div>
