@@ -634,7 +634,7 @@ export default function EnrollmentsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Remove Enrollment"
+        title="Remove Enrollments"
         message={`Remove ${deleteTarget?.student_name} from ${deleteTarget?.class_name}?`}
       />
 
