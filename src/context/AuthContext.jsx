@@ -1,25 +1,69 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest } from '../api/client.js';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+
+import ApiUrl from '../constants/ApiUrl';
 
 const AuthContext = createContext(null);
+
+async function apiFetch(url, options = {}) {
+  const response = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    ...options,
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || 'Something went wrong');
+  }
+
+  return data;
+}
+
+function saveUser(user) {
+  localStorage.setItem('userId', user.id);
+  localStorage.setItem('userName', user.full_name);
+  localStorage.setItem('userEmail', user.email);
+  localStorage.setItem('userRole', user.role);
+}
+
+const clearUser = () => {
+  localStorage.removeItem('userId');
+  localStorage.removeItem('userName');
+  localStorage.removeItem('userEmail');
+  localStorage.removeItem('userRole');
+};
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const loadCurrentUser = useCallback(async () => {
-    const token = localStorage.getItem('portal_token');
-    if (!token) {
+    const userId = localStorage.getItem('userId');
+
+    if (!userId) {
       setUser(null);
       setLoading(false);
       return;
     }
 
     try {
-      const res = await apiRequest('/auth/me');
-      setUser(res.user);
-    } catch {
-      localStorage.removeItem('portal_token');
+      const res = await apiFetch(`${ApiUrl.GET_PROFILE}/${userId}`);
+      const currentUser = res.user || res.data?.user || res.data;
+
+      setUser(currentUser);
+      saveUser(currentUser);
+    } catch (error) {
+      clearUser();
       setUser(null);
     } finally {
       setLoading(false);
@@ -31,34 +75,60 @@ export function AuthProvider({ children }) {
   }, [loadCurrentUser]);
 
   const login = async (credentials) => {
-    const res = await apiRequest('/auth/login', {
+    const res = await apiFetch(ApiUrl.LOGIN_USERS, {
       method: 'POST',
       body: JSON.stringify(credentials),
     });
-    localStorage.setItem('portal_token', res.token);
-    setUser(res.user);
-    return res.user;
+
+    const loggedInUser = res.user || res.data?.user;
+
+    if (!loggedInUser) {
+      throw new Error('User information was not returned by the server');
+    }
+
+    saveUser(loggedInUser);
+    setUser(loggedInUser);
+
+    return loggedInUser;
   };
 
   const register = async (payload) => {
-    const res = await apiRequest('/auth/register', {
+    const res = await apiFetch(ApiUrl.REGISTER_USERS, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    localStorage.setItem('portal_token', res.token);
-    setUser(res.user);
-    return res.user;
+
+    const registeredUser = res.user || res.data?.user;
+
+    if (!registeredUser) {
+      throw new Error('User information was not returned by the server');
+    }
+
+    saveUser(registeredUser);
+    setUser(registeredUser);
+
+    return registeredUser;
   };
 
   const logout = () => {
-    localStorage.removeItem('portal_token');
+    clearUser();
     setUser(null);
   };
 
   const refreshUser = async () => {
-    const res = await apiRequest('/auth/me');
-    setUser(res.user);
-    return res.user;
+    const userId = localStorage.getItem('userId');
+
+    if (!userId) {
+      throw new Error('No logged-in user found');
+    }
+
+    const res = await apiFetch(`${ApiUrl.GET_PROFILE}/${userId}`);
+    const currentUser = res.user || res.data?.user || res.data;
+
+    saveUser(currentUser);
+    setUser(currentUser);
+
+    return currentUser;
   };
 
   return (
@@ -83,6 +153,10 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+
+  if (!ctx) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+
   return ctx;
 }

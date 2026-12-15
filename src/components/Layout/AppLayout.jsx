@@ -35,31 +35,73 @@ export default function AppLayout() {
     navigate('/login');
   };
 
-  const navItems = [
-    {
-      section: 'Overview',
-      links: [
-        { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'teacher', 'student'] },
-      ],
-    },
-    {
-      section: 'Academic Records',
-      links: [
-        { to: '/students', label: 'Students', icon: GraduationCap, roles: ['admin', 'teacher'] },
-        { to: '/teachers', label: 'Teachers', icon: UserCheck, roles: ['admin', 'teacher'] },
-        { to: '/classes', label: 'Classes', icon: School, roles: ['admin', 'teacher', 'student'] },
-        { to: '/subjects', label: 'Subjects', icon: BookOpen, roles: ['admin', 'teacher', 'student'] },
-        { to: '/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['admin', 'teacher', 'student'] },
-        { to: '/results', label: 'Exam Results', icon: Award, roles: ['admin', 'teacher', 'student'] },
-      ],
-    },
-    {
-      section: 'Account',
-      links: [
-        { to: '/profile', label: 'My Profile', icon: UserCog, roles: ['admin', 'teacher', 'student'] },
-      ],
-    },
-  ];
+ 
+const navItems = [
+  {
+    section: 'Overview',
+    links: [
+      {
+        to: '/dashboard',
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        roles: ['admin', 'teacher', 'student'],
+      },
+    ],
+  },
+  {
+    section: 'Academic Records',
+    links: [
+      {
+        to: '/students',
+        label: 'Students',
+        icon: GraduationCap,
+        roles: ['admin', 'teacher'],
+      },
+      {
+        to: '/teachers',
+        label: 'Teachers',
+        icon: UserCheck,
+        roles: ['admin', 'teacher'],
+      },
+      {
+        to: '/classes',
+        label: 'Classes',
+        icon: School,
+        roles: ['admin', 'teacher', 'student'],
+      },
+      {
+        to: '/subjects',
+        label: 'Subjects',
+        icon: BookOpen,
+        roles: ['admin', 'teacher'],
+      },
+      {
+        to: '/enrollments',
+        label: 'Enrollments',
+        icon: ClipboardList,
+        roles: ['admin', 'teacher', 'student'],
+      },
+      {
+        to: '/results',
+        label: 'Exam Results',
+        icon: Award,
+        roles: ['admin', 'teacher'],
+      },
+    ],
+  },
+  {
+    section: 'Account',
+    links: [
+      {
+        to: '/profile',
+        label: 'My Profile',
+        icon: UserCog,
+        roles: ['admin', 'teacher', 'student'],
+      },
+    ],
+  },
+];
+
 
   const initials = (user?.full_name || 'U')
     .split(' ')
