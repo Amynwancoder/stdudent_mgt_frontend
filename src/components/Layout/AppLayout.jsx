@@ -28,6 +28,8 @@ export default function AppLayout() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isStudent = user?.role === 'student';
+
   const [theme, setTheme] = useState(
     () => localStorage.getItem('portal_theme') || 'light'
   );
@@ -45,8 +47,47 @@ export default function AppLayout() {
     navigate(loginPath, { replace: true });
   };
 
-  // SIDEBAR NAVIGATION
-  const navItems = [
+  // STUDENT NAVIGATION
+  const studentNavItems = [
+    {
+      section: 'Overview',
+      links: [
+        {
+          to: '/dashboard',
+          label: 'Dashboard',
+          icon: LayoutDashboard,
+        },
+      ],
+    },
+    {
+      section: 'My Academics',
+      links: [
+        {
+          to: '/subjects',
+          label: 'My Subjects',
+          icon: BookOpen,
+        },
+        {
+          to: '/results',
+          label: 'My Exam Results',
+          icon: Award,
+        },
+      ],
+    },
+    {
+      section: 'Account',
+      links: [
+        {
+          to: '/profile',
+          label: 'My Profile',
+          icon: UserCog,
+        },
+      ],
+    },
+  ];
+
+  // ADMIN AND TEACHER NAVIGATION
+  const staffNavItems = [
     {
       section: 'Overview',
       links: [
@@ -92,8 +133,6 @@ export default function AppLayout() {
         },
       ],
     },
-
-    // ADMIN DOES NOT NEED PROFILE MENU
     ...(!isAdmin
       ? [
           {
@@ -109,6 +148,9 @@ export default function AppLayout() {
         ]
       : []),
   ];
+
+  // SELECT NAVIGATION BASED ON ROLE
+  const navItems = isStudent ? studentNavItems : staffNavItems;
 
   // USER INITIALS
   const initials = (user?.full_name || 'U')
@@ -162,6 +204,7 @@ export default function AppLayout() {
                   <NavLink
                     key={item.to}
                     to={item.to}
+                    end
                     className={({ isActive }) =>
                       `nav-link ${isActive ? 'active' : ''}`
                     }

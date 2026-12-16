@@ -32,6 +32,8 @@ const ApiUrl = {
   // EXAMINATION RESULTS
   RESULTS: `${BASE_URL}/results`,
 
+  STUDENT_DASHBOARD: `${BASE_URL}/students`,
+
   // ADMIN
   ADMIN_REGISTER: `${BASE_URL}/admin/register`,
   ADMIN_LOGIN: `${BASE_URL}/admin/login`,

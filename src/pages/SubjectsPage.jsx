@@ -1,6 +1,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  BookOpen,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -21,8 +27,10 @@ const EMPTY_FORM = {
 };
 
 export default function SubjectsPage() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const toast = useToast();
+
+  const isStudent = user?.role === 'student';
 
   const [subjects, setSubjects] = useState([]);
   const [search, setSearch] = useState('');
@@ -44,9 +52,20 @@ export default function SubjectsPage() {
     setError('');
 
     try {
-      const query = new URLSearchParams({ search }).toString();
+      const params = new URLSearchParams({ search });
 
-      const response = await fetch(`${ApiUrl.SUBJECTS}?${query}`);
+      if (isStudent) {
+        if (!user?.id) {
+          throw new Error('Student account ID not found.');
+        }
+
+        params.set('studentId', user.id);
+      }
+
+      const response = await fetch(
+        `${ApiUrl.SUBJECTS}?${params.toString()}`
+      );
+
       const res = await response.json();
 
       if (!response.ok || res.success === false) {
@@ -59,10 +78,11 @@ export default function SubjectsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, isStudent, user?.id]);
 
   useEffect(() => {
     const timer = setTimeout(fetchSubjects, 180);
+
     return () => clearTimeout(timer);
   }, [fetchSubjects]);
 
@@ -93,6 +113,8 @@ export default function SubjectsPage() {
   // CREATE / UPDATE SUBJECT
   const handleSave = async (e) => {
     e.preventDefault();
+
+    if (!isAdmin) return;
 
     const errs = {};
 
@@ -159,7 +181,7 @@ export default function SubjectsPage() {
 
   // DELETE SUBJECT
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !isAdmin) return;
 
     setDeleting(true);
 
@@ -189,15 +211,24 @@ export default function SubjectsPage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 20,
+      }}
+    >
       {/* PAGE HEADER */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Academic Subjects</h1>
+          <h1 className="page-title">
+            {isStudent ? 'My Subjects' : 'Academic Subjects'}
+          </h1>
 
           <p className="page-subtitle">
-            Course catalog, credit weightings, and maximum assessment scores.
+            {isStudent
+              ? 'View the subjects assigned to your class.'
+              : 'Course catalog, credit weightings, and maximum assessment scores.'}
           </p>
         </div>
 
@@ -207,7 +238,8 @@ export default function SubjectsPage() {
             className="btn btn-primary"
             onClick={openCreate}
           >
-            <Plus size={17} /> Add Subject
+            <Plus size={17} />
+            Add Subject
           </button>
         )}
       </div>
@@ -220,7 +252,11 @@ export default function SubjectsPage() {
           <input
             type="text"
             className="form-input"
-            placeholder="Search subjects by code or name..."
+            placeholder={
+              isStudent
+                ? 'Search my subjects...'
+                : 'Search subjects by code or name...'
+            }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -241,8 +277,16 @@ export default function SubjectsPage() {
           {subjects.length === 0 ? (
             <EmptyState
               icon={BookOpen}
-              title="No subjects found"
-              description="Try another search or create a new subject."
+              title={
+                isStudent
+                  ? 'No subjects assigned yet'
+                  : 'No subjects found'
+              }
+              description={
+                isStudent
+                  ? 'Your class subjects will appear here once they have been assigned.'
+                  : 'Try another search or create a new subject.'
+              }
             />
           ) : (
             <div className="table-wrap">
@@ -253,9 +297,13 @@ export default function SubjectsPage() {
                     <th>Subject Name</th>
                     <th>Credits</th>
                     <th>Max Score</th>
-                    <th>Classes Using</th>
+
+                    {!isStudent && <th>Classes Using</th>}
+
                     {isAdmin && (
-                      <th style={{ textAlign: 'right' }}>Actions</th>
+                      <th style={{ textAlign: 'right' }}>
+                        Actions
+                      </th>
                     )}
                   </tr>
                 </thead>
@@ -280,6 +328,7 @@ export default function SubjectsPage() {
                             style={{
                               fontSize: '0.8rem',
                               color: 'var(--text-muted)',
+                              marginTop: 4,
                             }}
                           >
                             {sub.description}
@@ -287,13 +336,19 @@ export default function SubjectsPage() {
                         )}
                       </td>
 
-                      <td className="mono">{sub.credits}</td>
-
-                      <td className="mono">{sub.max_score}</td>
+                      <td className="mono">
+                        {sub.credits}
+                      </td>
 
                       <td className="mono">
-                        {sub.classes_count || 0}
+                        {sub.max_score}
                       </td>
+
+                      {!isStudent && (
+                        <td className="mono">
+                          {sub.classes_count || 0}
+                        </td>
+                      )}
 
                       {isAdmin && (
                         <td style={{ textAlign: 'right' }}>
@@ -308,7 +363,8 @@ export default function SubjectsPage() {
                               className="btn btn-secondary btn-sm"
                               onClick={() => openEdit(sub)}
                             >
-                              <Pencil size={14} /> Edit
+                              <Pencil size={14} />
+                              Edit
                             </button>
 
                             <button
@@ -334,159 +390,162 @@ export default function SubjectsPage() {
       )}
 
       {/* CREATE / EDIT MODAL */}
-      <Modal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? 'Edit Subject' : 'Create Subject'}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setModalOpen(false)}
-            >
-              Cancel
-            </button>
+      {isAdmin && (
+        <Modal
+          isOpen={modalOpen}
+          onClose={() => setModalOpen(false)}
+          title={editing ? 'Edit Subject' : 'Create Subject'}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setModalOpen(false)}
+              >
+                Cancel
+              </button>
 
-            <button
-              type="submit"
-              form="subject-form"
-              className="btn btn-primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Saving...'
-                : editing
-                  ? 'Update Subject'
-                  : 'Create Subject'}
-            </button>
-          </>
-        }
-      >
-        <form
-          id="subject-form"
-          onSubmit={handleSave}
-          className="form-grid"
-          noValidate
+              <button
+                type="submit"
+                form="subject-form"
+                className="btn btn-primary"
+                disabled={saving}
+              >
+                {saving
+                  ? 'Saving...'
+                  : editing
+                    ? 'Update Subject'
+                    : 'Create Subject'}
+              </button>
+            </>
+          }
         >
-          <div className="form-field">
-            <label className="form-label" htmlFor="sub-code">
-              Subject Code *
-            </label>
+          <form
+            id="subject-form"
+            onSubmit={handleSave}
+            className="form-grid"
+            noValidate
+          >
+            <div className="form-field">
+              <label className="form-label" htmlFor="sub-code">
+                Subject Code *
+              </label>
 
-            <input
-              id="sub-code"
-              className={`form-input ${formErrors.code ? 'has-error' : ''}`}
-              value={form.code}
-              onChange={(e) =>
-                setForm({ ...form, code: e.target.value })
-              }
-              placeholder="e.g. CHM-108"
-            />
+              <input
+                id="sub-code"
+                className={`form-input ${formErrors.code ? 'has-error' : ''}`}
+                value={form.code}
+                onChange={(e) =>
+                  setForm({ ...form, code: e.target.value })
+                }
+                placeholder="e.g. CHM-108"
+              />
 
-            {formErrors.code && (
-              <span className="field-error">
-                {formErrors.code}
-              </span>
-            )}
-          </div>
+              {formErrors.code && (
+                <span className="field-error">
+                  {formErrors.code}
+                </span>
+              )}
+            </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="sub-name">
-              Subject Name *
-            </label>
+            <div className="form-field">
+              <label className="form-label" htmlFor="sub-name">
+                Subject Name *
+              </label>
 
-            <input
-              id="sub-name"
-              className={`form-input ${formErrors.name ? 'has-error' : ''}`}
-              value={form.name}
-              onChange={(e) =>
-                setForm({ ...form, name: e.target.value })
-              }
-              placeholder="e.g. Organic Chemistry"
-            />
+              <input
+                id="sub-name"
+                className={`form-input ${formErrors.name ? 'has-error' : ''}`}
+                value={form.name}
+                onChange={(e) =>
+                  setForm({ ...form, name: e.target.value })
+                }
+                placeholder="e.g. Organic Chemistry"
+              />
 
-            {formErrors.name && (
-              <span className="field-error">
-                {formErrors.name}
-              </span>
-            )}
-          </div>
+              {formErrors.name && (
+                <span className="field-error">
+                  {formErrors.name}
+                </span>
+              )}
+            </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="sub-credits">
-              Credits
-            </label>
+            <div className="form-field">
+              <label className="form-label" htmlFor="sub-credits">
+                Credits
+              </label>
 
-            <input
-              id="sub-credits"
-              type="number"
-              min="1"
-              className="form-input"
-              value={form.credits}
-              onChange={(e) =>
-                setForm({ ...form, credits: e.target.value })
-              }
-            />
+              <input
+                id="sub-credits"
+                type="number"
+                min="1"
+                className="form-input"
+                value={form.credits}
+                onChange={(e) =>
+                  setForm({ ...form, credits: e.target.value })
+                }
+              />
 
-            {formErrors.credits && (
-              <span className="field-error">
-                {formErrors.credits}
-              </span>
-            )}
-          </div>
+              {formErrors.credits && (
+                <span className="field-error">
+                  {formErrors.credits}
+                </span>
+              )}
+            </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="sub-max">
-              Max Score
-            </label>
+            <div className="form-field">
+              <label className="form-label" htmlFor="sub-max">
+                Max Score
+              </label>
 
-            <input
-              id="sub-max"
-              type="number"
-              min="1"
-              className="form-input"
-              value={form.maxScore}
-              onChange={(e) =>
-                setForm({ ...form, maxScore: e.target.value })
-              }
-            />
+              <input
+                id="sub-max"
+                type="number"
+                min="1"
+                className="form-input"
+                value={form.maxScore}
+                onChange={(e) =>
+                  setForm({ ...form, maxScore: e.target.value })
+                }
+              />
 
-            {formErrors.maxScore && (
-              <span className="field-error">
-                {formErrors.maxScore}
-              </span>
-            )}
-          </div>
+              {formErrors.maxScore && (
+                <span className="field-error">
+                  {formErrors.maxScore}
+                </span>
+              )}
+            </div>
 
-          <div className="form-field full-span">
-            <label className="form-label" htmlFor="sub-desc">
-              Description
-            </label>
+            <div className="form-field full-span">
+              <label className="form-label" htmlFor="sub-desc">
+                Description
+              </label>
 
-            <textarea
-              id="sub-desc"
-              rows={3}
-              className="form-textarea"
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-            />
-          </div>
-        </form>
-      </Modal>
+              <textarea
+                id="sub-desc"
+                rows={3}
+                className="form-textarea"
+                value={form.description}
+                onChange={(e) =>
+                  setForm({ ...form, description: e.target.value })
+                }
+              />
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* DELETE CONFIRMATION */}
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDelete}
-        loading={deleting}
-        title="Delete Subject"
-        message={`Delete subject ${deleteTarget?.code} (${deleteTarget?.name})? Linked class assignments and results for this subject will be removed.`}
-      />
-
+      {isAdmin && (
+        <ConfirmDialog
+          isOpen={Boolean(deleteTarget)}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleDelete}
+          loading={deleting}
+          title="Delete Subject"
+          message={`Delete subject ${deleteTarget?.code} (${deleteTarget?.name})? Linked class assignments and results for this subject will be removed.`}
+        />
+      )}
     </div>
   );
 }
